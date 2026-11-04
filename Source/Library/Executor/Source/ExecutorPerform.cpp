@@ -1,5 +1,6 @@
 #include <KAI/Core/BuiltinTypes.h>
 #include <KAI/Core/Exception.h>
+#include <KAI/Core/FunctionBase.h>
 #include <KAI/Core/Tree.h>
 #include <KAI/Executor/BinBase.h>
 #include <KAI/Executor/BinaryOperationHandler.h>
@@ -378,6 +379,12 @@ case Operation::Suspend: {
     auto funcObj = Pop();
     if (funcObj.IsType<Label>() || funcObj.IsType<Pathname>()) {
         funcObj = Resolve(funcObj);
+    }
+    // A registered C++ function runs in place: it pops its own arguments from
+    // the data stack and pushes its result, so no continuation is needed.
+    if (funcObj.IsType<BasePointer<FunctionBase>>()) {
+        ConstDeref<BasePointer<FunctionBase>>(funcObj)->Invoke(Reg(), *data_);
+        break;
     }
     context_->Push(continuation_);
     continuation_ = NewContinuation(funcObj);
@@ -2184,12 +2191,38 @@ case Operation::Suspend: {
 
                 map->Insert(mapKey, value);
                 Push(container);
+            } else if (index.IsType<String>() && container.GetClass() &&
+                       container.GetClass()->HasProperty(
+                           Label(ConstDeref<String>(index).CStr()))) {
+                // obj.member = value on a reflected class: write the property
+                container.GetClass()
+                    ->GetProperty(Label(ConstDeref<String>(index).CStr()))
+                    .SetValue(container, value);
+                Push(container);
             } else {
                 KAI_TRACE_ERROR() << "SetChild: Container type "
                                   << container.GetTypeNumber().ToString()
                                   << " not supported for indexing";
                 Push(container);
             }
+            break;
+        }
+
+        case Operation::CppMethodCall: {
+            // ( arg0 .. argN object name -- result ) for a method reflected by
+            // the object's class. The method pops its own arguments and pushes
+            // its result, if it has one.
+            Object name = Pop();
+            Object servant = Pop();
+            if (!name.IsType<String>() || !servant.Exists() || !servant.GetClass()) {
+                KAI_THROW_1(Base, "CppMethodCall: needs an object and a method name");
+            }
+            const Label label(ConstDeref<String>(name).CStr());
+            MethodBase *method = servant.GetClass()->GetMethod(label);
+            if (method == nullptr) {
+                KAI_THROW_1(Base, "CppMethodCall: the class has no such method");
+            }
+            method->Invoke(servant, *data_);
             break;
         }
 
