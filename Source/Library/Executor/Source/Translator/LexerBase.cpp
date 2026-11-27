@@ -77,7 +77,8 @@ bool LexerBase::LexString() {
         }
 
         if (Peek() == 0) {
-            Fail("Bad string literal");
+            // Point at the opening quote: that is the string left open.
+            LexErrorAt(lineNumber_, start, "Unterminated string literal");
             return false;
         }
 

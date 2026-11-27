@@ -55,6 +55,8 @@ class LexerBase : public ProcessCommon {
        char PeekBase() const;
 
        virtual void LexErrorBase(const char* msg) = 0;
+       // Fails with msg at 0-based line and column, with the source line and a caret.
+       virtual bool LexErrorAt(int line, int column, const char* msg) = 0;
        virtual void AddStringToken(int lineNumber, Slice slice) = 0;
        virtual void AddShellCommandToken(int lineNumber, Slice slice) = 0;
 

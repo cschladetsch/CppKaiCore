@@ -89,6 +89,9 @@ class LexerCommon : public LexerBase {
     }
 
     void LexErrorBase(const char *msg) override { LexError(msg); }
+    bool LexErrorAt(int line, int column, const char *msg) override {
+        return Fail(CreateErrorMessage(Token(static_cast<Enum>(0), *this, line, Slice(column, column)), "%s", msg));
+    }
 
     bool Add(Token const &tok) {
         tokens_.push_back(tok);
@@ -149,13 +152,14 @@ class LexerCommon : public LexerBase {
         vsnprintf(buff0, sizeof(buff0), fmt, ap);
 #endif
 
-        const char *fmt1 = "%s(%d):[%d]: %s\n";
+        // line:column: message, both 1-based, as Sigma reports them.
+        const char *fmt1 = "%s%d:%d: %s\n";
         char buff[8192];
 #ifdef WIN32
-        sprintf_s(buff, sizeof(buff), fmt1, "", tok.lineNumber, tok.slice.Start,
+        sprintf_s(buff, sizeof(buff), fmt1, "", tok.lineNumber + 1, tok.slice.Start + 1,
                   buff0);
 #else
-        snprintf(buff, sizeof(buff), fmt1, "", tok.lineNumber, tok.slice.Start,
+        snprintf(buff, sizeof(buff), fmt1, "", tok.lineNumber + 1, tok.slice.Start + 1,
                  buff0);
 #endif
         int beforeContext = 2;

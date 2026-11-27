@@ -466,6 +466,24 @@ class Executor {
 
 The Executor provides comprehensive error handling and debugging capabilities:
 
+### Name Resolution
+
+An unquoted name (a `Label` or `Pathname`) is looked up when it is evaluated:
+the current continuation's scope first, then the scopes of the continuations
+on the context stack, then the tree. A quoted name (`'x`) is pushed as
+itself.
+
+If an unquoted name resolves to nothing, `EvalIdent` throws
+`exception::CannotResolve`, naming the label or path:
+
+```
+CannotResolve: label=undefinedvar
+```
+
+It does not push an empty value in its place, so a program that uses an
+undefined variable, or calls an undefined function, stops with an error
+instead of running on.
+
 ### Exception Handling
 ```cpp
 class ExecutorException : public std::exception {
