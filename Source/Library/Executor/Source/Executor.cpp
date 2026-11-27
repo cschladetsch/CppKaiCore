@@ -789,8 +789,19 @@ void Executor::ContinueOnly(Value<Continuation> cont) {
     }
 
     ClearErrorSite();
+    const int depth = context_->Size();
     context_->Push(Object());
-    Continue(cont);
+    try {
+        Continue(cont);
+    } catch (...) {
+        // A run that throws stops part way: break_ is set and its frames are
+        // still on the context stack, so the next run would do nothing. Put
+        // the Executor back as it was before this run, then let the error go.
+        break_ = continue_ = loopBreak_ = returning_ = replace_ = false;
+        continuation_ = Object();
+        while (context_->Size() > depth) context_->Pop();
+        throw;
+    }
 }
 
 void Executor::Continue(Value<Continuation> C) {
