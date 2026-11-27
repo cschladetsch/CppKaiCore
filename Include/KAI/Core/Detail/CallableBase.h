@@ -18,7 +18,7 @@ using namespace meta;
 template <typename F, typename Tuple, size_t... I>
 decltype(auto) CallFunImpl(F f, Tuple&& t, std::index_sequence<I...> /*unused*/)
 {
-    return std::forward<F>(f)(get<I>(std::forward<Tuple>(t))...);
+    return std::forward<F>(f)(std::get<I>(std::forward<Tuple>(t))...);
 }
 
 // invoke a function with any arity given arguments in a tuple
@@ -32,7 +32,7 @@ template <class Q, typename F, typename Tuple, size_t... I>
 decltype(auto) CallMethodImpl(Q& q, F f, Tuple&& t, std::index_sequence<I...> /*unused*/)
 {
     auto m = std::forward<F>(f);
-    return (q.*m)(get<I>(std::forward<Tuple>(t))...);
+    return (q.*m)(std::get<I>(std::forward<Tuple>(t))...);
 }
 
 // invoke a method of any arity given arguments in a tuple
@@ -65,11 +65,11 @@ struct MakeAssignment<ConstPointer<T>> : MakeAssignment<T> {};
 template <int N>
 struct Add {
     template <class... Args>
-    static void Arg(Stack &input, tuple<Args...> &args) {
+    static void Arg(Stack &input, std::tuple<Args...> &args) {
         using Ty = typename RootType<decltype(std::get<N>(args))>::Type;
         Object back = input.Top();
         input.Pop();
-        MakeAssignment<Ty>::Perform(get<N>(args), back);
+        MakeAssignment<Ty>::Perform(std::get<N>(args), back);
         Add<N - 1>::Arg(input, args);
     }
 };
@@ -78,17 +78,17 @@ struct Add {
 template <>
 struct Add<0> {
     template <class... Args>
-    static void Arg(Stack &input, tuple<Args...> &args) {
+    static void Arg(Stack &input, std::tuple<Args...> &args) {
         using Ty = typename RootType<decltype(std::get<0>(args))>::Type;
         Object back = input.Top();
         input.Pop();
-        MakeAssignment<Ty>::Perform(get<0>(args), back);
+        MakeAssignment<Ty>::Perform(std::get<0>(args), back);
     }
 };
 template <>
 struct Add<-1> {
     template <class... Args>
-    static void Arg(Stack &input, tuple<Args...> &args) {}
+    static void Arg(Stack &input, std::tuple<Args...> &args) {}
 };
 }  // namespace detail
 

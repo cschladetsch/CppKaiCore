@@ -4,6 +4,7 @@
 #include <KAI/Core/Meta/Base.h>
 
 #include <memory>
+#include <tuple>
 
 #include "KAI/Core/Detail/CallableBase.h"
 #include "MethodBase.h"
@@ -41,7 +42,7 @@ struct VoidMethodConst : ConstMethodBase<void (T::*)(Args...) const> {
     using Parent = ConstMethodBase<MethodType>;
     static std::size_t constexpr kArity = sizeof...(Args);
     MethodType meth;
-    tuple<std::decay_t<Args>...> args;
+    std::tuple<std::decay_t<Args>...> args;
     VoidMethodConst(MethodType mb, const Label& n) : meth(mb), Parent(mb, n) { this->template SetSignature<T, void, Args...>(); }
 
     void ConstInvoke(const Object &servant, Stack &stack) {

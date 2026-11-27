@@ -126,11 +126,11 @@ struct EmptySink {
 
 #else
 // Empty sink definitions for when tracing is disabled
-#define KAI_EMPTY_TRACE_SINK debug::EmptySink()
-#define KAI_EMPTY_TRACE_SINK_1(A) debug::EmptySink()
-#define KAI_EMPTY_TRACE_SINK_2(A, B) debug::EmptySink()
-#define KAI_EMPTY_TRACE_SINK_3(A, B, C) debug::EmptySink()
-#define KAI_EMPTY_TRACE_SINK_4(A, B, C, D) debug::EmptySink()
+#define KAI_EMPTY_TRACE_SINK KAI_NAMESPACE(debug::EmptySink)()
+#define KAI_EMPTY_TRACE_SINK_1(A) KAI_NAMESPACE(debug::EmptySink)()
+#define KAI_EMPTY_TRACE_SINK_2(A, B) KAI_NAMESPACE(debug::EmptySink)()
+#define KAI_EMPTY_TRACE_SINK_3(A, B, C) KAI_NAMESPACE(debug::EmptySink)()
+#define KAI_EMPTY_TRACE_SINK_4(A, B, C, D) KAI_NAMESPACE(debug::EmptySink)()
 
 // Define empty versions of all macros
 #define KAI_TRACE() KAI_EMPTY_TRACE_SINK
