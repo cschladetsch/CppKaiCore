@@ -520,208 +520,103 @@ Error: 2:14: Division by zero
              ^
 ```
 
-### Exception Handling
+### Exceptions
+
+Every error is a `kai::exception::Base` (see `KAI/Core/Exception`).
+`ToString()` starts with the C++ file and line that threw; `Message()` is the
+text and details alone, which is what the Console shows. The ones a program
+usually meets:
+
+| Exception | When |
+|-----------|------|
+| `CannotResolve` | An unquoted name that resolves to nothing |
+| `IndexOutOfRange` | A list or string index outside `0 .. size - 1` |
+| `UnknownKey` | A missing map key |
+| `TypeMismatch` | An operand or index of the wrong type |
+| `NullObject` | Indexing, or calling a method on, an empty value |
+| `Base`, "Assertion failed" | `assert` on a false value |
+
+Division by zero raises `Division by zero` from the arithmetic. Loops and
+blocks rethrow what their body throws with `throw;`, so the exception keeps
+its type and details however deep it started.
+
+### Debugging
+
 ```cpp
-class ExecutorException : public std::exception {
-    std::string message_;
-    std::vector<std::string> stack_trace_;
-    
-public:
-    const char* what() const noexcept override;
-    const std::vector<std::string>& GetStackTrace() const;
-};
+executor->SetTraceLevel(2);        // 0 to 5; the Console's -t flag sets it
+while (executor->Step()) {         // one instruction at a time; false when done
+    executor->PrintStack(std::cout);
+}
+auto data = executor->GetDataStack();
+auto context = executor->GetContextStack();
+auto current = executor->GetContinuation();
 ```
 
-### Stack Trace Generation
-```pi
-// Example that generates stack trace on error
-{ 
-    { 1 0 / } 'divide_by_zero #
-    'divide_by_zero @ &
-} 'test_function #
-
-'test_function @ &  // Generates stack trace: test_function → divide_by_zero → Division
-```
-
-### Debugging Operations
-```cpp
-Trace    // Print value without consuming it: [value] → [value] (with output)
-Assert   // Validate condition: [condition, message] → [] or exception
-Debug    // Enter debug mode with stack inspection
-StackDump // Print entire stack contents for debugging
-```
-
-## Performance Characteristics
-
-The Executor is designed for high performance:
-
-### Operation Speed
-- **Simple operations**: ~10-50 CPU cycles per operation
-- **Function calls**: ~100-200 cycles including context switch
-- **Object creation**: ~500-1000 cycles including registry lookup
-- **Garbage collection**: Incremental, ~1-5% execution overhead
-
-### Memory Usage
-- **Stack overhead**: ~8-16 bytes per stack entry
-- **Context overhead**: ~32-64 bytes per function call
-- **Continuation storage**: ~16-32 bytes + operation storage
-- **Total overhead**: Typically <5% of application memory
-
-### Optimization Techniques
-- **Operation inlining**: Simple operations compiled to minimal code
-- **Stack caching**: Frequently accessed stack entries cached in registers
-- **Continuation pooling**: Reuse continuation objects to reduce allocation
-- **Type specialization**: Optimized code paths for common data types
+From Pi, `assert` pops a value and throws "Assertion failed" unless it is true,
+`depth` pushes the size of the data stack, and `print` pops and prints the
+top.
 
 ## Network Integration
 
-The Executor supports distributed execution across network boundaries:
-
-```cpp
-// Network-aware execution
-class NetworkExecutor : public Executor {
-    void ExecuteRemote(NetworkNode* node, Continuation* continuation);
-    void HandleRemoteCall(const RemoteCallMessage& message);
-    void SendResult(NetworkNode* node, const Value& result);
-};
-```
-
-### Distributed Execution Model
-- **Transparent execution**: Operations can execute on remote nodes
-- **Result synchronization**: Automatic result marshaling and return
-- **Error propagation**: Exceptions properly propagated across network
-- **Load balancing**: Automatic distribution of work across available nodes
+A continuation is an ordinary object, so it serializes with `BinaryStream`
+and can be sent to another Executor and resumed there. The CppKAI Console
+does this between peers (`/network start`, `/connect`, `/@peer`), refuses to
+send a continuation that uses names it does not bind (PiNet), and its
+`ContinuationMigrationDemo` freezes a Pi workflow in one process and resumes
+it in another. The Executor itself has no network code.
 
 ## Language Integration
 
-The Executor seamlessly integrates with all KAI languages:
+Every front end compiles to Pi continuations for the Executor:
 
-### Pi Integration
+### Pi
 ```pi
-// Direct Pi execution - native operations
-2 3 + dup *    // Push 2, push 3, add, duplicate, multiply → 25
+2 3 + dup *    // 25
 ```
 
-### Rho Integration  
+### Rho
 ```rho
-// Rho compiles to Pi operations
-fun square(x) {          // Translates to Pi continuation
-    return x * x         // Becomes: x @ dup * 
-}
-result = square(5)       // Becomes: 5 'square @ &
+fun square(x)
+    return x * x
+result = square(5)    // 25
 ```
 
-### Tau Integration
-```tau
-// Tau generates code that uses Executor
-interface Calculator {
-    float add(float a, float b);  // Generates proxy/agent code
-}
-// Generated code uses Executor for method dispatch
-```
+### Sigma
+Sigma (in CppKAI) is type-checked, written out as Rho, and run like any Rho
+program.
+
+### Tau
+Tau is an IDL: it generates C++ proxy and agent classes, not code for the
+Executor.
 
 ## Usage Examples
 
-### Basic Execution
+The Console, from CppKaiConsoleLib, wires the Registry, Executor and
+translators together, and is the simplest way to run code from C++:
+
 ```cpp
-// Create executor with registry
-auto registry = Registry::Create();
-auto executor = std::make_unique<Executor>(registry.get());
-
-// Execute simple Pi operations
-auto continuation = CreateContinuation("2 3 + dup *");
-executor->Execute(continuation.get());
-
-auto result = executor->Pop();  // Result: 25
+kai::Console console;
+console.SetLanguage(kai::Language::Pi);
+console.Execute("2 3 + dup *");
+auto top = console.GetExecutor()->GetDataStack()->Top();   // 25
 ```
 
-### Advanced Continuation Usage
-```cpp
-// Create and store reusable continuation
-auto square_cont = CreateContinuation("{ dup * }");
-registry->Store("square", square_cont);
+A runtime error is thrown out of `Execute`; the Executor knows where it
+happened:
 
-// Use stored continuation
-executor->Push(Value(7));
-auto stored_cont = registry->Retrieve("square");
-executor->Execute(stored_cont.GetContinuation());
-
-auto result = executor->Pop();  // Result: 49
-```
-
-### Error Handling
 ```cpp
 try {
-    auto dangerous_cont = CreateContinuation("1 0 /");
-    executor->Execute(dangerous_cont.get());
-} catch (const ExecutorException& ex) {
-    std::cout << "Error: " << ex.what() << std::endl;
-    for (const auto& frame : ex.GetStackTrace()) {
-        std::cout << "  at " << frame << std::endl;
-    }
+    console.Execute("1 0 /");
+} catch (const kai::exception::Base &e) {
+    const auto &site = console.GetExecutor()->GetErrorSite();
+    std::cout << (site.source ? kai::FormatAtSource(*site.source, site.where, e.Message())
+                              : e.Message());
+    // 1:5: Division by zero, then the line and a caret under the /
 }
 ```
 
-## Debugging and Profiling
-
-The Executor provides extensive debugging capabilities:
-
-### Interactive Debugging
-```cpp
-// Enable debug mode
-executor->SetDebugMode(true);
-
-// Step through execution
-executor->StepInto();   // Execute one operation
-executor->StepOver();   // Execute until next statement
-executor->Continue();   // Resume normal execution
-
-// Inspect state
-auto stack_contents = executor->GetDataStack();
-auto call_stack = executor->GetContextStack();
-```
-
-### Performance Profiling
-```cpp
-// Enable profiling
-executor->EnableProfiling(true);
-
-// Execute code
-executor->Execute(continuation.get());
-
-// Get performance metrics
-auto stats = executor->GetProfilingStats();
-std::cout << "Operations executed: " << stats.operation_count << std::endl;
-std::cout << "Execution time: " << stats.execution_time_ms << "ms" << std::endl;
-std::cout << "Memory allocated: " << stats.memory_allocated << " bytes" << std::endl;
-```
-
-## Advanced Features
-
-### Custom Operations
-```cpp
-// Define custom operation
-class CustomMultiply : public Operation {
-public:
-    void Execute(Executor* executor) override {
-        auto b = executor->Pop();
-        auto a = executor->Pop();
-        executor->Push(Value(a.GetNumber() * b.GetNumber() * 2)); // Double multiplication
-    }
-};
-
-// Register custom operation
-executor->RegisterOperation("double_multiply", std::make_unique<CustomMultiply>());
-```
-
-### Event System Integration
-```cpp
-// Subscribe to execution events
-executor->GetEventSystem()->Subscribe<OperationExecutedEvent>(
-    [](const OperationExecutedEvent& event) {
-        std::cout << "Executed: " << event.operation_name << std::endl;
-    });
-```
+`Console::Process` does the same and returns the report as text, the way
+the REPL prints it.
 
 ## See Also
 

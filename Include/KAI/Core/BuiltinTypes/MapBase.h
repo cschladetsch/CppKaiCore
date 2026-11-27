@@ -98,6 +98,10 @@ public:
 
     static void Register(Registry& r, const char* n)
     {
+        // The class itself, so a Map can be made at all; without it a map
+        // literal fails with "Unknown Class ... type_number_=30".
+        r.AddClass<This>(Label(n));
+
         // TODO: Fix const correctness issues with Map methods
         // ClassBuilder<This>(R, Label(N))
         //    .Methods
