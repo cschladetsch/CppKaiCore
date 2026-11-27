@@ -7,8 +7,11 @@ using namespace std;
 KAI_BEGIN
 
 bool Process::Fail(const string &err) const {
+    // The first error is the one to report: later ones are usually callers
+    // failing because of it. Clearing `failed` (to try something else)
+    // lets the next error through.
+    if (!failed) error = err;
     failed = true;
-    error = err;
 
     return false;
 }

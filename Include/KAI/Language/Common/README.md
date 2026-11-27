@@ -23,6 +23,10 @@ print("foo" + "bar')
   its opening quote.
 - Parsers report through `CreateErrorMessage(Current(), ...)`, at the token
   they could not use.
+- The first error is kept. While `failed` is set, `Fail` does not replace
+  `error`, because a later failure is usually a caller giving up because of
+  the first one (a missing `)` after an argument that already failed). Code
+  that backtracks clears `failed` before trying again.
 
 ## Source positions for runtime errors
 
