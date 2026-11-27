@@ -131,6 +131,7 @@ void Registry::DestroyObject(Handle handle, bool force) {
 #endif
         base.GetClass()->Delete(base);
         instances_.erase(found);
+        sourceMaps_.erase(handle);
 
         if (const auto retained = retainedObjects_.find(handle);
             retained != retainedObjects_.end())
@@ -160,6 +161,7 @@ void Registry::DestroyObject(Handle handle, bool force) {
             // the error This is safer than keeping invalid objects in the
             // registry
             instances_.erase(found);
+            sourceMaps_.erase(handle);
 
             // Add an entry to a failed deletion log that can be reviewed later
             failedDeletions_.push_back(handle);

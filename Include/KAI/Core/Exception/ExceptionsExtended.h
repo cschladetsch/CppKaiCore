@@ -101,6 +101,14 @@ struct UnknownKey : Base {
     void WriteExtendedInformation(StringStream& /*unused*/) const override;
 };
 
+/// Reading or writing past the end of a list or string.
+struct IndexOutOfRange : Base {
+    int index;
+    int size;
+    IndexOutOfRange(const FileLocation& l, int n, int length) : Base(l, "Index out of range"), index(n), size(length) {}
+    void WriteExtendedInformation(StringStream& /*unused*/) const override;
+};
+
 struct BadIndex : Base {
     int index;
     BadIndex(const FileLocation& l, int n) : Base(l, "Bad Index"), index(n) {}

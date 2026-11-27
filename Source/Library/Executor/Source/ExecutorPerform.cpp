@@ -1088,11 +1088,11 @@ case Operation::Suspend: {
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR() << "IfThenSuspendElseSuspend: KAI exception: "
                                   << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR()
                     << "IfThenSuspendElseSuspend: std::exception: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (...) {
                 KAI_TRACE_ERROR()
                     << "IfThenSuspendElseSuspend: Unknown exception";
@@ -1504,10 +1504,10 @@ case Operation::Suspend: {
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR()
                     << "WhileLoop: KAI exception: " << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR() << "WhileLoop: std::exception: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (...) {
                 KAI_TRACE_ERROR() << "WhileLoop: Unknown exception";
                 throw;
@@ -1694,10 +1694,10 @@ case Operation::Suspend: {
                 }
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR() << "ForLoop: " << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR() << "ForLoop: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             }
 
             break;
@@ -1763,10 +1763,10 @@ case Operation::Suspend: {
                 } while (!data_->Empty() && PopBool());
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR() << "DoLoop: KAI exception: " << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR() << "DoLoop: std::exception: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (...) {
                 KAI_TRACE_ERROR() << "DoLoop: Unknown exception";
                 throw;
@@ -1885,10 +1885,10 @@ case Operation::Suspend: {
                 }
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR() << "Jump: KAI exception: " << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR() << "Jump: std::exception: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (...) {
                 KAI_TRACE_ERROR() << "Jump: Unknown exception";
                 throw;
@@ -2031,11 +2031,11 @@ case Operation::Suspend: {
             } catch (const exception::Base& e) {
                 KAI_TRACE_ERROR()
                     << "IfFalseJump: KAI exception: " << e.ToString();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (const std::exception& e) {
                 KAI_TRACE_ERROR()
                     << "IfFalseJump: std::exception: " << e.what();
-                throw e;
+                throw;  // rethrow as is: `throw e` would slice it to its static type
             } catch (...) {
                 KAI_TRACE_ERROR() << "IfFalseJump: Unknown exception";
                 throw;
@@ -2063,28 +2063,17 @@ case Operation::Suspend: {
             Object index = Pop();
             Object container = Pop();
 
-            if (!container.Exists()) {
-                KAI_TRACE_ERROR() << "Index: Container is null";
-                Push(Object());
-                break;
-            }
+            // A failed index is a runtime error, reported at the [ ], rather
+            // than an empty value the program runs on with.
+            if (!container.Exists()) KAI_THROW_1(NullObject, "Cannot index an empty value");
 
             if (container.IsType<Array>()) {
-                if (!index.IsType<int>()) {
-                    KAI_TRACE_ERROR()
-                        << "Index: Array index must be an integer";
-                    Push(Object());
-                    break;
-                }
+                if (!index.IsType<int>())
+                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
 
                 int idx = ConstDeref<int>(index);
                 Pointer<Array> arr = container;
-                if (idx < 0 || idx >= arr->Size()) {
-                    KAI_TRACE_ERROR()
-                        << "Index: Array index out of bounds: " << idx;
-                    Push(Object());
-                    break;
-                }
+                if (idx < 0 || idx >= arr->Size()) KAI_THROW_2(IndexOutOfRange, idx, arr->Size());
                 Push(arr->At(idx));
             } else if (container.IsType<Map>()) {
                 // For maps, index can be any type that can be used as a key
@@ -2102,37 +2091,22 @@ case Operation::Suspend: {
                 }
 
                 auto it = map->Find(searchKey);
-                if (it != map->End()) {
-                    Push(it->second);
-                } else {
-                    KAI_TRACE_ERROR() << "Index: Map key '"
-                                      << searchKey.ToString() << "' not found";
-                    Push(Object());
-                }
+                if (it == map->End()) KAI_THROW_1(UnknownKey, searchKey);
+                Push(it->second);
             } else if (container.IsType<String>()) {
                 // String indexing - return character at index
-                if (!index.IsType<int>()) {
-                    KAI_TRACE_ERROR()
-                        << "Index: String index must be an integer";
-                    Push(Object());
-                    break;
-                }
+                if (!index.IsType<int>())
+                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
 
                 int idx = ConstDeref<int>(index);
                 String str = ConstDeref<String>(container);
-                if (idx < 0 || idx >= static_cast<int>(str.Size())) {
-                    KAI_TRACE_ERROR()
-                        << "Index: String index out of bounds: " << idx;
-                    Push(Object());
-                    break;
-                }
+                if (idx < 0 || idx >= static_cast<int>(str.Size()))
+                    KAI_THROW_2(IndexOutOfRange, idx, static_cast<int>(str.Size()));
                 // Return single character as a String
                 Push(New<String>(String(1, str[idx])));
             } else {
-                KAI_TRACE_ERROR() << "Index: Container type "
-                                  << container.GetTypeNumber().ToString()
-                                  << " not supported for indexing";
-                Push(Object());
+                // Only lists, maps and strings can be indexed.
+                KAI_THROW_2(TypeMismatch, Type::Number::Array, container.GetTypeNumber().ToInt());
             }
             break;
         }
@@ -2149,28 +2123,15 @@ case Operation::Suspend: {
             Object index = Pop();
             Object container = Pop();
 
-            if (!container.Exists()) {
-                KAI_TRACE_ERROR() << "SetChild: Container is null";
-                Push(container);
-                break;
-            }
+            if (!container.Exists()) KAI_THROW_1(NullObject, "Cannot index an empty value");
 
             if (container.IsType<Array>()) {
-                if (!index.IsType<int>()) {
-                    KAI_TRACE_ERROR()
-                        << "SetChild: Array index must be an integer";
-                    Push(container);
-                    break;
-                }
+                if (!index.IsType<int>())
+                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
 
                 int idx = ConstDeref<int>(index);
                 Pointer<Array> arr = container;
-                if (idx < 0 || idx >= arr->Size()) {
-                    KAI_TRACE_ERROR()
-                        << "SetChild: Array index out of bounds: " << idx;
-                    Push(container);
-                    break;
-                }
+                if (idx < 0 || idx >= arr->Size()) KAI_THROW_2(IndexOutOfRange, idx, arr->Size());
                 // Use RefAt to get a reference and assign the value
                 arr->RefAt(idx) = value;
                 Push(container);
@@ -2200,10 +2161,7 @@ case Operation::Suspend: {
                     .SetValue(container, value);
                 Push(container);
             } else {
-                KAI_TRACE_ERROR() << "SetChild: Container type "
-                                  << container.GetTypeNumber().ToString()
-                                  << " not supported for indexing";
-                Push(container);
+                KAI_THROW_2(TypeMismatch, Type::Number::Array, container.GetTypeNumber().ToInt());
             }
             break;
         }
@@ -2645,6 +2603,8 @@ void Executor::ExecuteContinuationInline(Pointer<Continuation> cont) {
                 }
             }
         } catch (...) {
+            // Before continuation_ goes back to the enclosing block.
+            NoteErrorSite();
             if (pushContext && savedCont.Exists() && !context_->Empty()) {
                 context_->Pop();
             }

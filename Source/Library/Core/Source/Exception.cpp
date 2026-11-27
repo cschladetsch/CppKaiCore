@@ -12,6 +12,13 @@ std::string Base::ToString() const {
     return S.ToString().StdString();
 }
 
+std::string Base::Message() const {
+    StringStream details;
+    WriteExtendedInformation(details);
+    const std::string extra = details.ToString().StdString();
+    return extra.empty() ? text : text + ": " + extra;
+}
+
 void TypeMismatch::WriteExtendedInformation(StringStream &S) const {
     S << "expected=" << Type::Number(first).ToString()
       << ", got=" << Type::Number(second).ToString();
@@ -88,6 +95,10 @@ void NotImplemented::WriteExtendedInformation(StringStream &S) const {
 
 void BadIndex::WriteExtendedInformation(StringStream &S) const {
     S << "index=" << index;
+}
+
+void IndexOutOfRange::WriteExtendedInformation(StringStream &S) const {
+    S << "index=" << index << ", size=" << size;
 }
 
 void InvalidIdentifier::WriteExtendedInformation(StringStream &S) const {

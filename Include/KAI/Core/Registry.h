@@ -6,6 +6,7 @@
 #include <KAI/Core/Object/Object.h>
 #include <KAI/Core/Object/PropertyBase.h>
 #include <KAI/Core/Pointer.h>
+#include <KAI/Core/SourceMap.h>
 #include <KAI/Core/Type/Traits.h>
 #include <KAI/UnfuckWin32.h>
 
@@ -56,6 +57,7 @@ struct Registry {
     Handles retained_;
     DeathRow deathRow_;
     Handle nextHandle_{0};
+    std::unordered_map<Handle, std::shared_ptr<const SourceMap>, HashHandle> sourceMaps_;
     Tree *tree_{nullptr};
     RetainedObjects retainedObjects_;
     Pools pools_;
@@ -157,6 +159,18 @@ public:
     [[nodiscard]] bool ContainsHandle(Handle handle) const
     {
         return instances_.contains(handle);
+    }
+
+    /// Where the entries of the code array `code` came from in their source,
+    /// for reporting the line and column of a runtime error. Kept until that
+    /// array is destroyed.
+    void SetSourceMap(Handle code, std::shared_ptr<const SourceMap> map) {
+        if (map) sourceMaps_[code] = std::move(map);
+        else sourceMaps_.erase(code);
+    }
+    [[nodiscard]] std::shared_ptr<const SourceMap> GetSourceMap(Handle code) const {
+        const auto found = sourceMaps_.find(code);
+        return found == sourceMaps_.end() ? nullptr : found->second;
     }
 
     template <class T>

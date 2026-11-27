@@ -21,6 +21,9 @@ struct Base : std::logic_error {
     explicit Base(FileLocation l, const char* t = "Exception") : std::logic_error(t), location(std::move(l)), text(t) {}
 
     [[nodiscard]] std::string ToString() const;
+    /// The text and any details, without the C++ source location ToString
+    /// starts with: what a user of the language needs to see.
+    [[nodiscard]] std::string Message() const;
     virtual void WriteExtendedInformation(StringStream& /*unused*/) const {}
 };
 

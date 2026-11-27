@@ -25,6 +25,7 @@ struct TranslatorBase : TranslatorCommon {
         }
 
         trace = 0;
+        BeginSource(text);
 
         auto lex = std::make_shared<Lexer>(text, *reg_);
         lex->Process();
@@ -67,6 +68,7 @@ struct TranslatorBase : TranslatorCommon {
         }
 
         auto cont = Pop();
+        if (!failed) PublishSourceMaps();
 
         // Always return the continuation - do not optimize single values
         // The Console expects a continuation and will handle execution

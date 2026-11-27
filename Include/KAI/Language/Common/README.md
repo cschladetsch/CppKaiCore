@@ -23,3 +23,29 @@ print("foo" + "bar')
   its opening quote.
 - Parsers report through `CreateErrorMessage(Current(), ...)`, at the token
   they could not use.
+
+## Source positions for runtime errors
+
+`TranslatorCommon` records where each element of a code array came from, so
+the Executor can report a runtime error at its line and column.
+
+- `BeginSource(text)` at the start of a translation, `PublishSourceMaps()`
+  when it succeeds. `TranslatorBase::Translate` and `RhoTranslator::Translate`
+  do both.
+- Each `TranslateNode` opens `const auto at = At(node->GetToken());`. Code
+  appended while it is alive (`Append`, `AppendOp`, `AppendDirectOperation`)
+  is recorded at that token, and the enclosing position comes back when it
+  ends. So in `a + b` the `+` is recorded at the operator, after `a` and `b`
+  at their own tokens. A token the parser made itself (no lexer) keeps the
+  enclosing position.
+- Constant folding replaces the last elements of a code array, and their
+  entries with them. Code written to an array some other way has no
+  position unless it calls `RecordLast`.
+- `SetPositionMap` rewrites every position before it is published. Sigma uses
+  it so its errors point at the Sigma source, not the Rho it generates.
+
+`FormatAtSource` (in `KAI/Core/SourceMap.h`) prints a message at a position
+in the same form as `CreateErrorMessage`.
+
+Integer constant folding does not fold `x / 0`, so the division runs and
+reports `Division by zero` at the operator.

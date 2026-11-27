@@ -4,6 +4,12 @@
 #include <KAI/Executor/Operation.h>
 #include <KAI/Language/Common/ProcessCommon.h>
 #include <KAI/Language/Common/Structure.h>
+#include <KAI/Core/SourceMap.h>
+
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
 
 KAI_BEGIN
 
@@ -62,9 +68,61 @@ struct TranslatorCommon : ProcessCommon {
     struct Exception {};
     struct Unsupported : Exception {};
 
+    // Source positions, so a runtime error can name its line and column.
+    // Code appended while a PositionScope is alive is recorded at its
+    // position, one entry per code-array element, and the tables are handed
+    // to the Registry once a translation succeeds.
+
+    /// Starts recording for a new input; call at the start of Translate.
+    void BeginSource(const char *text);
+    /// Gives the Registry the positions recorded since BeginSource.
+    void PublishSourceMaps();
+
+    /// Rewrites every recorded position before it is published, and names
+    /// the text the rewritten positions refer to. Sigma uses this to point at
+    /// its own source instead of the Rho it generates. An empty map clears it.
+    using PositionMap = std::function<SourceLocation(SourceLocation)>;
+    void SetPositionMap(PositionMap map, std::shared_ptr<const std::string> source);
+
+    /// Sets the position that appended code is recorded at, and restores the
+    /// previous one when it goes out of scope.
+    class PositionScope {
+       public:
+        PositionScope(TranslatorCommon &t, SourceLocation where) : t_(t), saved_(t.position_) {
+            t.position_ = where;
+        }
+        ~PositionScope() { t_.position_ = saved_; }
+        PositionScope(const PositionScope &) = delete;
+        PositionScope &operator=(const PositionScope &) = delete;
+
+       private:
+        TranslatorCommon &t_;
+        SourceLocation saved_;
+    };
+
+    /// A PositionScope at a token from a lexer; a token made by the parser
+    /// (no lexer) keeps the enclosing position.
+    template <class Token>
+    [[nodiscard]] PositionScope At(const Token &tok) {
+        if (tok.lexer != nullptr) return PositionScope(*this, SourceLocation{tok.lineNumber, tok.slice.Start});
+        return PositionScope(*this, position_);
+    }
+
+    /// Records the last element of `code` at the current position.
+    void RecordLast(Pointer<Array> code) { RecordLast(code, position_); }
+    void RecordLast(Pointer<Array> code, SourceLocation where);
+    /// The recorded position of `code[index]`, if any.
+    [[nodiscard]] SourceLocation PositionOf(Pointer<Array> code, int index) const;
+
    protected:
        std::vector<Pointer<Continuation>> stack_;
        using ProcessCommon::reg_;
+
+       SourceLocation position_;
+       std::shared_ptr<const std::string> sourceText_;
+       std::unordered_map<Handle, std::shared_ptr<SourceMap>, HashHandle> maps_;
+       PositionMap positionMap_;
+       std::shared_ptr<const std::string> mappedSource_;
 };
 
 KAI_END

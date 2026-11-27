@@ -484,6 +484,41 @@ It does not push an empty value in its place, so a program that uses an
 undefined variable, or calls an undefined function, stops with an error
 instead of running on.
 
+### Indexing
+
+`Index` (`[i]` read) and `SetChild` (`[i] = v`) throw instead of pushing an
+empty value or leaving the container unchanged:
+
+| Failure | Exception |
+|---------|-----------|
+| List or string index outside `0 .. size - 1` | `IndexOutOfRange` (`index=5, size=2`) |
+| Missing map key (read) | `UnknownKey` |
+| Non-integer index into a list or string | `TypeMismatch` (`expected=Signed32`) |
+| Indexing anything but a list, map or string | `TypeMismatch` (`expected=Array`) |
+| Indexing an empty value | `NullObject` |
+
+### Where an Error Happened
+
+Translators record a source position for each element of every code array
+they build (a `SourceMap`, kept by the Registry under the array's handle; see
+[Language/Common](../Language/Common/README.md)). Calls and tail calls make
+new continuations around the same array, so they share its map.
+
+When an exception passes through `ContinueOneInstruction`, or out of a block
+run inline (`if`, loops, `&`), the Executor notes the position of the
+instruction that threw, the one just before the continuation's instruction
+pointer. The innermost frame wins, so an error inside a function body points
+at the body, not at the call. `GetErrorSite()` returns it, with the source
+text it refers to; `ContinueOnly` clears it when a new run starts. The
+Console prints it like a parse error:
+
+```
+Error: 2:14: Division by zero
+
+    return n / 0
+             ^
+```
+
 ### Exception Handling
 ```cpp
 class ExecutorException : public std::exception {

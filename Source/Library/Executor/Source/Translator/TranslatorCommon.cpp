@@ -45,7 +45,9 @@ void TranslatorCommon::Append(Object const &ob) {
                         (opType == Operation::Plus ||
                          opType == Operation::Minus ||
                          opType == Operation::Multiply ||
-                         opType == Operation::Divide)) {
+                         opType == Operation::Divide) &&
+                        // Leave x / 0 to the Executor, which reports it.
+                        !(opType == Operation::Divide && ConstDeref<int>(val2) == 0)) {
                         int num1 = ConstDeref<int>(val1);
                         int num2 = ConstDeref<int>(val2);
                         int result = 0;
@@ -70,6 +72,7 @@ void TranslatorCommon::Append(Object const &ob) {
                         code->RemoveAt(code->Size() - 1);
                         code->RemoveAt(code->Size() - 1);
                         code->Append(reg_->New<int>(result));
+                        RecordLast(code);
 
                         return;
                     } else if (val1.IsType<bool>() && val2.IsType<bool>() &&
@@ -93,6 +96,7 @@ void TranslatorCommon::Append(Object const &ob) {
                         code->RemoveAt(code->Size() - 1);
                         code->RemoveAt(code->Size() - 1);
                         code->Append(reg_->New<bool>(result));
+                        RecordLast(code);
 
                         return;
                     } else if (val1.IsType<String>() && val2.IsType<String>() &&
@@ -105,6 +109,7 @@ void TranslatorCommon::Append(Object const &ob) {
                         code->RemoveAt(code->Size() - 1);
                         code->RemoveAt(code->Size() - 1);
                         code->Append(reg_->New<String>(result));
+                        RecordLast(code);
 
                         KAI_TRACE() << "TranslatorCommon::Append: Directly "
                                        "evaluated string concatenation: "
@@ -116,6 +121,7 @@ void TranslatorCommon::Append(Object const &ob) {
         }
 
         code->Append(ob);
+        RecordLast(code);
     } catch (kai::exception::Base &e) {
         KAI_TRACE_ERROR() << "Exception in TranslatorCommon::Append: "
                           << e.ToString();
@@ -161,6 +167,7 @@ void TranslatorCommon::AppendDirectOperation(Operation::Type op) {
     }
 
     code->Append(opObject);
+    RecordLast(code);
 }
 
 void TranslatorCommon::MarkAsRhoExpression() {
@@ -191,6 +198,47 @@ Pointer<Continuation> TranslatorCommon::Pop() {
     auto top = Top();
     stack_.pop_back();
     return top;
+}
+
+void TranslatorCommon::RecordLast(Pointer<Array> code, SourceLocation where) {
+    if (!code.Exists() || code->Size() == 0) return;
+    auto &map = maps_[code.GetHandle()];
+    if (!map) map = std::make_shared<SourceMap>();
+    const int last = code->Size() - 1;
+    // Folding replaces the last elements, so drop anything recorded past them.
+    map->Truncate(last + 1);
+    map->Set(last, where);
+}
+
+SourceLocation TranslatorCommon::PositionOf(Pointer<Array> code, int index) const {
+    if (!code.Exists()) return {};
+    const auto found = maps_.find(code.GetHandle());
+    return found == maps_.end() ? SourceLocation{} : found->second->At(index);
+}
+
+void TranslatorCommon::BeginSource(const char *text) {
+    sourceText_ = std::make_shared<const std::string>(text != nullptr ? text : "");
+    maps_.clear();
+    position_ = {};
+}
+
+void TranslatorCommon::SetPositionMap(PositionMap map, std::shared_ptr<const std::string> source) {
+    positionMap_ = std::move(map);
+    mappedSource_ = positionMap_ ? std::move(source) : nullptr;
+}
+
+void TranslatorCommon::PublishSourceMaps() {
+    for (auto &[handle, map] : maps_) {
+        if (positionMap_) {
+            for (auto &where : map->at)
+                if (where.Known()) where = positionMap_(where);
+            map->source = mappedSource_;
+        } else {
+            map->source = sourceText_;
+        }
+        reg_->SetSourceMap(handle, map);
+    }
+    maps_.clear();
 }
 
 std::string TranslatorCommon::ToString() const {

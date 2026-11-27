@@ -6,6 +6,10 @@
 #include <KAI/Core/Value.h>
 #include <KAI/Executor/Continuation.h>
 #include <KAI/Executor/Operation.h>
+#include <KAI/Core/SourceMap.h>
+
+#include <memory>
+#include <string>
 
 KAI_BEGIN
 
@@ -34,6 +38,16 @@ struct Executor : Reflected {
     void Continue(Value<Continuation>);
     void ContinueOnly(Value<Continuation> c);
     void ContinueOneInstruction();
+
+    /// Where the instruction that last threw came from, for reporting a
+    /// runtime error at its line and column. Cleared when ContinueOnly starts;
+    /// `where` is unknown when the failing code has no source map.
+    struct ErrorSite {
+        std::shared_ptr<const std::string> source;
+        SourceLocation where;
+    };
+    [[nodiscard]] const ErrorSite &GetErrorSite() const { return errorSite_; }
+    void ClearErrorSite() { errorSite_ = {}; }
 
     void SetSingleStep(bool enable) { singleStep_ = enable; }
     [[nodiscard]] bool GetSingleStep() const
@@ -250,6 +264,11 @@ private:
     [[nodiscard]] Object TryResolve(Object const&) const;
     [[nodiscard]] Object TryResolve(Label const& label) const;
     [[nodiscard]] Object TryResolve(Pathname const& label) const;
+
+    // Records the current instruction as the error site, unless one is
+    // already recorded: the innermost frame of an exception wins.
+    void NoteErrorSite();
+    ErrorSite errorSite_;
 
     Value<Continuation> continuation_;
     Value<Stack> context_;

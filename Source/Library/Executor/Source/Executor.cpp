@@ -669,13 +669,26 @@ void Executor::ContinueOneInstruction() {
         
     } catch (const exception::Base &e) {
         KAI_TRACE_ERROR() << "Continue: KAI Exception: " << e.ToString();
+        NoteErrorSite();
         break_ = true;
         throw;
     } catch (const std::exception &e) {
         KAI_TRACE_ERROR() << "Continue: Exception: " << e.what();
+        NoteErrorSite();
         break_ = true;
         throw;
     }
+}
+
+void Executor::NoteErrorSite() {
+    if (errorSite_.where.Known() || !continuation_.Exists()) return;
+    const auto code = continuation_->GetCode();
+    if (!code.Exists()) return;
+    const auto map = Reg().GetSourceMap(code.GetHandle());
+    if (!map) return;
+    // Next() has already moved past the instruction that threw.
+    const SourceLocation where = map->At(continuation_->GetInstructionPointer() - 1);
+    if (where.Known()) errorSite_ = {map->source, where};
 }
 
 // NEW: Step() implementation
@@ -775,6 +788,7 @@ void Executor::ContinueOnly(Value<Continuation> cont) {
         return;
     }
 
+    ClearErrorSite();
     context_->Push(Object());
     Continue(cont);
 }
