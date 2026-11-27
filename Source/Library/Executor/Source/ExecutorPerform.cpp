@@ -15,6 +15,20 @@
 
 KAI_BEGIN
 
+namespace {
+
+// The position `index` names in a list or string of `size` elements; throws
+// unless it is an int in 0 .. size - 1. Index, SetChild and Pi's `at`
+// (GetChild) all check this way, so they fail the same way.
+int CheckedIndex(Object const &index, int size) {
+    if (!index.IsType<int>()) KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
+    const int n = ConstDeref<int>(index);
+    if (n < 0 || n >= size) KAI_THROW_2(IndexOutOfRange, n, size);
+    return n;
+}
+
+}  // namespace
+
 // This file contains the Perform method implementation from ExecutorPerform.inl
 
 void Executor::Perform(Operation::Type op) {
@@ -526,35 +540,23 @@ case Operation::Suspend: {
             auto key = Pop();
             auto container = Pop();
 
-            // For arrays, use integer index
+            // Lists, maps and strings fail as Index does: a bad index is an
+            // error, not an empty value.
+            if (!container.Exists()) KAI_THROW_1(NullObject, "Cannot index an empty value");
             if (container.IsType<Array>()) {
-                int index = ConstDeref<int>(key);
                 auto& arr = Deref<Array>(container);
-                Push(arr.At(index));
+                Push(arr.At(CheckedIndex(key, arr.Size())));
             }
             // For maps, use key directly
             else if (container.IsType<Map>()) {
                 auto& map = Deref<Map>(container);
-                Push(map.GetValue(key));
+                auto found = map.Find(key);
+                if (found == map.End()) KAI_THROW_1(UnknownKey, key);
+                Push(found->second);
             }
-            // For strings, use integer index
             else if (container.IsType<String>()) {
-                if (!key.IsType<int>()) {
-                    KAI_TRACE_ERROR()
-                        << "GetChild: String index must be an integer";
-                    Push(Object());
-                    break;
-                }
-
-                int idx = ConstDeref<int>(key);
                 String str = ConstDeref<String>(container);
-                if (idx < 0 || idx >= static_cast<int>(str.Size())) {
-                    KAI_TRACE_ERROR()
-                        << "GetChild: String index out of bounds: " << idx;
-                    Push(Object());
-                    break;
-                }
-                Push(New<String>(String(1, str[idx])));
+                Push(New<String>(String(1, str[CheckedIndex(key, static_cast<int>(str.Size()))])));
             }
             // For generic objects, convert key to Label
             else {
@@ -2068,13 +2070,8 @@ case Operation::Suspend: {
             if (!container.Exists()) KAI_THROW_1(NullObject, "Cannot index an empty value");
 
             if (container.IsType<Array>()) {
-                if (!index.IsType<int>())
-                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
-
-                int idx = ConstDeref<int>(index);
                 Pointer<Array> arr = container;
-                if (idx < 0 || idx >= arr->Size()) KAI_THROW_2(IndexOutOfRange, idx, arr->Size());
-                Push(arr->At(idx));
+                Push(arr->At(CheckedIndex(index, arr->Size())));
             } else if (container.IsType<Map>()) {
                 // For maps, index can be any type that can be used as a key
                 Pointer<Map> map = container;
@@ -2095,13 +2092,8 @@ case Operation::Suspend: {
                 Push(it->second);
             } else if (container.IsType<String>()) {
                 // String indexing - return character at index
-                if (!index.IsType<int>())
-                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
-
-                int idx = ConstDeref<int>(index);
                 String str = ConstDeref<String>(container);
-                if (idx < 0 || idx >= static_cast<int>(str.Size()))
-                    KAI_THROW_2(IndexOutOfRange, idx, static_cast<int>(str.Size()));
+                const int idx = CheckedIndex(index, static_cast<int>(str.Size()));
                 // Return single character as a String
                 Push(New<String>(String(1, str[idx])));
             } else {
@@ -2126,12 +2118,8 @@ case Operation::Suspend: {
             if (!container.Exists()) KAI_THROW_1(NullObject, "Cannot index an empty value");
 
             if (container.IsType<Array>()) {
-                if (!index.IsType<int>())
-                    KAI_THROW_2(TypeMismatch, Type::Number::Signed32, index.GetTypeNumber().ToInt());
-
-                int idx = ConstDeref<int>(index);
                 Pointer<Array> arr = container;
-                if (idx < 0 || idx >= arr->Size()) KAI_THROW_2(IndexOutOfRange, idx, arr->Size());
+                const int idx = CheckedIndex(index, arr->Size());
                 // Use RefAt to get a reference and assign the value
                 arr->RefAt(idx) = value;
                 Push(container);

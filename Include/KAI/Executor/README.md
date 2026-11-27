@@ -486,8 +486,9 @@ instead of running on.
 
 ### Indexing
 
-`Index` (`[i]` read) and `SetChild` (`[i] = v`) throw instead of pushing an
-empty value or leaving the container unchanged:
+`Index` (`[i]` and `.at(i)` reads), `SetChild` (`[i] = v`) and `GetChild`
+(Pi's `at`) throw instead of pushing an empty value or leaving the container
+unchanged:
 
 | Failure | Exception |
 |---------|-----------|
