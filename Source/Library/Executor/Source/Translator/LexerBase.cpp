@@ -66,8 +66,12 @@ bool LexerBase::LexString() {
         if (Current() == '\\') {
             switch (Next()) {
                 case '"':
+                case '\'':
+                case '\\':
                 case 'n':
                 case 't':
+                case 'r':
+                case '0':
                     break;
 
                 default:
@@ -90,6 +94,31 @@ bool LexerBase::LexString() {
     AddStringToken(lineNumber_, Slice(start + 1, offset_ - 1));
 
     return true;
+}
+
+std::string LexerBase::Unescape(const std::string &text) {
+    std::string value;
+    value.reserve(text.size());
+    for (std::size_t n = 0; n < text.size(); ++n) {
+        if (text[n] != '\\' || n + 1 == text.size()) {
+            value += text[n];
+            continue;
+        }
+        switch (const char next = text[++n]) {
+            case 'n': value += '\n'; break;
+            case 't': value += '\t'; break;
+            case 'r': value += '\r'; break;
+            case '0': value += '\0'; break;
+            case '\\':
+            case '"':
+            case '\'': value += next; break;
+            default:
+                value += '\\';
+                value += next;
+                break;
+        }
+    }
+    return value;
 }
 
 bool LexerBase::LexShellCommand() {

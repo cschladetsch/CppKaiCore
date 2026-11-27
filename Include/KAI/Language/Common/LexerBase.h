@@ -34,6 +34,10 @@ class LexerBase : public ProcessCommon {
         return offset_;
     }
     const std::string &Line() const;
+    /// The value of a string literal's text: \n \t \r \0 \\ \" and \'
+    /// become the character they name; any other backslash is kept.
+    static std::string Unescape(const std::string &text);
+
     std::string GetString(Slice const &slice) const {
         int length = slice.Length();
         return length == 0 ? "" : input_.substr(slice.Start, length);
