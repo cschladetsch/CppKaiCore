@@ -88,6 +88,7 @@ struct Executor : Reflected {
 
     template <class Ident> void EvalIdent(Object const& q)
     {
+        Object unresolved;
         try {
             // Validate the input object
             if (!q.Valid()) {
@@ -142,22 +143,10 @@ struct Executor : Reflected {
                 // continuations execute
                 Push(found);
             } else {
-                // If not found, try to create a placeholder instead of throwing
-                // an exception
-                if constexpr (std::is_same_v<Ident, Label>) {
-                    KAI_TRACE()
-                        << "EvalIdent: Object not found: " << ident.ToString()
-                        << ", creating placeholder";
-                    // Create a placeholder object - use TryResolveOrCreate
-                    auto placeholder = TryResolveOrCreate(ident);
-                    Push(placeholder);
-                } else {
-                    // For non-Label types, we still need to handle the error
-                    KAI_TRACE_ERROR()
-                        << "EvalIdent: Object not found: " << ident.ToString();
-                    // Instead of throwing, push an empty object
-                    Push(Object());
-                }
+                // An unquoted name that resolves to nothing is a runtime
+                // error. Thrown below, outside this try, so the handlers here
+                // don't turn it back into an empty value.
+                unresolved = q;
             }
         } catch (const exception::Base& e) {
             KAI_TRACE_ERROR() << "EvalIdent: KAI exception: " << e.ToString();
@@ -175,7 +164,11 @@ struct Executor : Reflected {
             // continue
             Push(Object());
         }
+        if (unresolved.Exists()) ThrowCannotResolve(unresolved);
     }
+
+    // Throws CannotResolve naming the Label or Pathname in q.
+    [[noreturn]] static void ThrowCannotResolve(Object const& q);
 
     void Push(Object const &);
     void Push(const std::pair<Object, Object> &);

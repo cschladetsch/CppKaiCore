@@ -485,6 +485,11 @@ Object Executor::TryResolve(Pathname const &path) const {
     return Object();
 }
 
+void Executor::ThrowCannotResolve(Object const &q) {
+    if (q.IsType<Label>()) KAI_THROW_1(CannotResolve, ConstDeref<Label>(q));
+    KAI_THROW_1(CannotResolve, ConstDeref<Pathname>(q));
+}
+
 Object Executor::Resolve(Label const &label) const {
     Object Q = TryResolve(label);
     if (!Q.Valid()) KAI_THROW_1(CannotResolve, label);
